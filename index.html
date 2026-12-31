@@ -382,7 +382,7 @@
     // KONFIGURASI APLIKASI (SAKLAR DEPLOYMENT GITHUB + VERCEL <-> GAS API)
     // UBAH IS_PREVIEW KE false DAN ISI API_BASE_URL SAAT DEPLOY KE PRODUKSI
     // =========================================================================
-    const IS_PREVIEW = false; // Set default true untuk Canvas Preview dengan Data Dummy
+    const IS_PREVIEW = true; // Set default true untuk Canvas Preview dengan Data Dummy
     const API_BASE_URL = 'https://script.google.com/macros/s/AKfycbyTlXfHxb7ummS3CwsWq7WnvrCFfCGe8YA1gurh2jO2-oHfdbhnD09CiPwZTdSyyTKS/exec'; // Tempel URL Web App Code.gs (.../exec) saat deploy ke Vercel
 
     const STORAGE_KEY = IS_PREVIEW ? 'SIM_SARPRAS_PREVIEW_V3' : 'SIM_SARPRAS_PEMERINTAH_PROD_V3';
@@ -761,23 +761,26 @@
 
     async function downloadAllPwaAssets() {
       const sequence = ['manifest', 'sw', 'icon192', 'icon512', 'iconMaskable'];
-      showToast('Mengunduh 5 file PWA statis untuk root GitHub/Vercel...', 'info');
+      showToast('Mengunduh 5 file PWA... Jika browser meminta izin beberapa file, klik Izinkan (atau klik file satu per satu).', 'info');
       for (let i = 0; i < sequence.length; i++) {
         await downloadPwaAsset(sequence[i]);
-        await new Promise(r => setTimeout(r, 450));
+        await new Promise(r => setTimeout(r, 500));
       }
-      showToast('Semua 5 file PWA selesai diunduh! Upload ke root repo GitHub sejajar dengan index.html.');
+      showToast('Selesai! Upload ke-5 file tersebut ke root repo GitHub sejajar dengan index.html.');
     }
 
     async function triggerPwaInstall() {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
+      const promptEv = deferredInstallPrompt || window.__DEFERRED_PWA_PROMPT__;
+      if (promptEv) {
+        promptEv.prompt();
+        const choice = await promptEv.userChoice;
         if (choice && choice.outcome === 'accepted') {
           showToast('Memasang aplikasi (WebAPK)...', 'info');
         }
         deferredInstallPrompt = null;
+        window.__DEFERRED_PWA_PROMPT__ = null;
         dismissPwaBanner();
+        updatePwaButtonsUI();
       } else {
         openPwaInstallModal();
       }
@@ -815,38 +818,42 @@
       if (realOrigin) {
         try {
           const rMan = await fetch('/manifest.webmanifest', { cache: 'no-store' });
-          addCheck(rMan.ok, 'File /manifest.webmanifest', rMan.ok ? 'Tersedia (HTTP 200)' : 'Belum ditemukan (404) — upload ke root repo GitHub');
+          addCheck(rMan.ok, 'File /manifest.webmanifest', rMan.ok ? 'Tersedia (HTTP 200)' : 'Belum ditemukan (404) — unduh di bawah lalu upload ke root repo GitHub');
         } catch (e) {
           addCheck(false, 'File /manifest.webmanifest', 'Gagal diakses');
         }
         try {
-          const rIcon = await fetch('/icon-192.png', { cache: 'no-store' });
-          addCheck(rIcon.ok, 'Ikon /icon-192.png', rIcon.ok ? 'Tersedia (PNG valid)' : 'Belum ditemukan (404) — upload ikon PNG ke root repo GitHub');
+          const rIcon192 = await fetch('/icon-192.png', { cache: 'no-store' });
+          const rIcon512 = await fetch('/icon-512.png', { cache: 'no-store' });
+          addCheck(rIcon192.ok && rIcon512.ok, 'Ikon PNG (192 & 512)', (rIcon192.ok && rIcon512.ok) ? 'Tersedia (PNG valid)' : 'Belum ditemukan (404) — unduh ikon PNG di bawah lalu upload ke root repo GitHub');
         } catch (e) {
-          addCheck(false, 'Ikon /icon-192.png', 'Gagal diakses');
+          addCheck(false, 'Ikon PNG (192 & 512)', 'Gagal diakses');
         }
         try {
+          const rSw = await fetch('/sw.js', { cache: 'no-store' });
           const reg = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration('/') : null;
-          addCheck(Boolean(reg), 'Service Worker /sw.js', reg ? 'Terdaftar aktif' : 'Belum terdaftar — pastikan file sw.js ada di root repo GitHub');
+          addCheck(rSw.ok && Boolean(reg), 'Service Worker /sw.js', (rSw.ok && reg) ? 'Tersedia & terdaftar aktif' : (!rSw.ok ? 'Belum ditemukan (404) — unduh sw.js di bawah lalu upload ke root repo GitHub' : 'File ada, muat ulang halaman agar aktif'));
         } catch (e) {
           addCheck(false, 'Service Worker /sw.js', 'Tidak didukung browser ini');
         }
       }
 
-      addCheck(Boolean(deferredInstallPrompt), 'Prompt Install Otomatis', deferredInstallPrompt ? 'Siap! Klik tombol Install Sekarang di bawah.' : 'Belum dipicu browser (bisa karena file di atas belum lengkap, sudah terinstal, atau memakai iOS Safari)');
+      const ready = Boolean(deferredInstallPrompt || window.__DEFERRED_PWA_PROMPT__);
+      addCheck(ready, 'Prompt Install Otomatis', ready ? 'Siap! Klik tombol Install Sekarang di bawah.' : 'Belum dipicu browser (lengkapi 5 file PWA di root GitHub/Vercel, atau cek apakah aplikasi sudah terinstal)');
 
       box.innerHTML = checks.join('');
     }
 
     function openPwaInstallModal() {
-      const canDownload = can('settings') || IS_PREVIEW;
+      const ready = Boolean(deferredInstallPrompt || window.__DEFERRED_PWA_PROMPT__);
       openModal(
         'Install Aplikasi (PWA / WebAPK)',
         `
           <div class="space-y-3 text-xs text-slate-600">
+            <!-- Status Diagnostik Otomatis -->
             <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
               <div class="flex items-center justify-between">
-                <h4 class="font-bold text-slate-800"><i class="fa-solid fa-stethoscope text-brand-600 mr-1"></i> Cek Status Syarat Install di Perangkat Ini</h4>
+                <h4 class="font-bold text-slate-800"><i class="fa-solid fa-stethoscope text-brand-600 mr-1"></i> Cek Status Syarat Install Otomatis</h4>
                 <button type="button" onclick="runPwaDiagnostics()" class="text-[11px] font-semibold text-brand-600 hover:underline">Cek Ulang</button>
               </div>
               <div id="pwa-diag-box" class="space-y-1.5">
@@ -854,56 +861,49 @@
               </div>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
-              <h4 class="font-bold text-brand-800 mb-1"><i class="fa-brands fa-android mr-1"></i> Android (Chrome — Tanpa Logo Chrome)</h4>
-              <ol class="list-decimal pl-4 space-y-1">
-                <li>Pastikan 5 file PWA (<code>manifest.webmanifest</code>, <code>sw.js</code>, <code>icon-192.png</code>, <code>icon-512.png</code>, <code>icon-maskable-512.png</code>) sudah berada di root repository GitHub + Vercel sejajar dengan <code>index.html</code>.</li>
-                <li>Hapus pintasan lama di layar HP (yang masih ada logo Chrome).</li>
-                <li>Buka URL Vercel langsung di <strong>Google Chrome</strong>, ketuk menu <strong>titik tiga (⋮)</strong> → pilih <strong>Tambahkan ke layar utama → Instal</strong> (bukan <em>Buat pintasan</em>).</li>
-              </ol>
+            <!-- Tombol Unduh Langsung 5 File PWA -->
+            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="font-bold text-brand-800"><i class="fa-solid fa-file-zipper mr-1"></i> Unduh 5 File PWA (Wajib di Root GitHub/Vercel)</h4>
+                <button type="button" onclick="downloadAllPwaAssets()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition">
+                  <i class="fa-solid fa-download"></i> Unduh Semua (5 File)
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Agar tombol <strong>Install App</strong> langsung memunculkan pop-up install asli (tanpa logo Chrome), unduh ke-5 file berikut lalu upload ke <strong>root repository GitHub</strong> sejajar dengan <code>index.html</code>:
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <button type="button" onclick="downloadPwaAsset('manifest')" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-left flex items-center justify-between font-mono text-[11px] font-semibold text-slate-700 transition">
+                  <span>1. manifest.webmanifest</span><i class="fa-solid fa-download text-brand-600"></i>
+                </button>
+                <button type="button" onclick="downloadPwaAsset('sw')" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-left flex items-center justify-between font-mono text-[11px] font-semibold text-slate-700 transition">
+                  <span>2. sw.js</span><i class="fa-solid fa-download text-brand-600"></i>
+                </button>
+                <button type="button" onclick="downloadPwaAsset('icon192')" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-left flex items-center justify-between font-mono text-[11px] font-semibold text-slate-700 transition">
+                  <span>3. icon-192.png</span><i class="fa-solid fa-download text-brand-600"></i>
+                </button>
+                <button type="button" onclick="downloadPwaAsset('icon512')" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-left flex items-center justify-between font-mono text-[11px] font-semibold text-slate-700 transition">
+                  <span>4. icon-512.png</span><i class="fa-solid fa-download text-brand-600"></i>
+                </button>
+                <button type="button" onclick="downloadPwaAsset('iconMaskable')" class="sm:col-span-2 px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-left flex items-center justify-between font-mono text-[11px] font-semibold text-slate-700 transition">
+                  <span>5. icon-maskable-512.png</span><i class="fa-solid fa-download text-brand-600"></i>
+                </button>
+              </div>
             </div>
+
             <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-              <h4 class="font-bold text-slate-800 mb-1"><i class="fa-brands fa-apple mr-1"></i> iPhone / iPad (Safari)</h4>
-              <p>Ketuk tombol <strong>Bagikan (Share)</strong> di bagian bawah layar Safari, lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</p>
+              <h4 class="font-bold text-slate-800 mb-1"><i class="fa-brands fa-android text-brand-600 mr-1"></i> Setelah 5 File Di-deploy ke Vercel</h4>
+              <p class="text-[11px] leading-relaxed">Hapus pintasan lama di layar HP, buka URL Vercel langsung di <strong>Google Chrome</strong>, lalu ketuk tombol <strong>Install Aplikasi</strong> (atau menu <code>⋮</code> → <em>Tambahkan ke layar utama → Instal</em>). Untuk iPhone/Safari: ketuk <strong>Share → Add to Home Screen</strong>.</p>
             </div>
           </div>
         `,
         `
-          ${canDownload ? `<button onclick="downloadAllPwaAssets()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"><i class="fa-solid fa-file-zipper mr-1"></i> Unduh 5 File PWA</button>` : ''}
-          ${deferredInstallPrompt ? `<button onclick="closeModal(); triggerPwaInstall()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"><i class="fa-solid fa-download mr-1"></i> Install Sekarang</button>` : ''}
+          ${ready ? `<button onclick="closeModal(); triggerPwaInstall()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"><i class="fa-solid fa-download mr-1"></i> Install Sekarang</button>` : ''}
           <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Tutup</button>
         `,
         'max-w-lg'
       );
       runPwaDiagnostics();
-    }
-
-    function openPwaInstallModal() {
-      openModal(
-        'Cara Install PWA Tanpa Logo Browser (WebAPK)',
-        `
-          <div class="space-y-3 text-xs text-slate-600">
-            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
-              <h4 class="font-bold text-brand-800 mb-1"><i class="fa-brands fa-android mr-1"></i> Android (Chrome — Tanpa Logo Chrome)</h4>
-              <ol class="list-decimal pl-4 space-y-1">
-                <li>Pastikan 5 file PWA (<code>manifest.webmanifest</code>, <code>sw.js</code>, <code>icon-192.png</code>, <code>icon-512.png</code>, <code>icon-maskable-512.png</code>) sudah berada di root repository GitHub + Vercel sejajar dengan <code>index.html</code>.</li>
-                <li>Hapus dulu pintasan lama di layar HP (yang masih ada logo Chrome).</li>
-                <li>Buka URL Vercel langsung di <strong>Google Chrome</strong> (bukan browser dalam WhatsApp), ketuk menu <strong>titik tiga (⋮)</strong> → pilih <strong>Tambahkan ke layar utama → Instal</strong> (pastikan memilih <strong>Instal</strong>, bukan <em>Buat pintasan</em>).</li>
-              </ol>
-            </div>
-            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-              <h4 class="font-bold text-slate-800 mb-1"><i class="fa-brands fa-apple mr-1"></i> iPhone / iPad (Safari)</h4>
-              <p>Ketuk tombol <strong>Bagikan (Share)</strong> di bagian bawah layar Safari, lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</p>
-            </div>
-            <div class="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-100">
-              <h4 class="font-bold text-indigo-800 mb-1"><i class="fa-solid fa-desktop mr-1"></i> Komputer / Laptop (Chrome / Edge)</h4>
-              <p>Klik ikon <strong>Install</strong> di ujung kanan bilah alamat URL browser.</p>
-            </div>
-          </div>
-        `,
-        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Mengerti</button>`,
-        'max-w-lg'
-      );
     }
 
     // =========================================================================

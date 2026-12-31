@@ -20,6 +20,15 @@
   <script>
     window.__SIM_ERRORS__ = [];
     window.__SIM_SCRIPT_LOADED__ = false;
+    window.__DEFERRED_PWA_PROMPT__ = null;
+    // Tangkap event install PWA sedini mungkin agar tidak terlewat sebelum skrip utama jalan
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__DEFERRED_PWA_PROMPT__ = e;
+      if (typeof window.__onPwaPromptReady__ === 'function') {
+        window.__onPwaPromptReady__(e);
+      }
+    });
     function showBootError(msg) {
       if (msg) window.__SIM_ERRORS__.push(msg);
       var main = document.getElementById('main-content');
@@ -131,6 +140,21 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print px-3 sm:px-0"></div>
 
+  <!-- Banner Prompt Install PWA (Berada di luar app-shell agar muncul di halaman Login maupun Dashboard) -->
+  <div id="pwa-install-banner" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[95] bg-white rounded-2xl shadow-xl border border-emerald-200 p-3.5 items-center gap-3 no-print">
+    <div id="pwa-banner-logo" class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 overflow-hidden">
+      <i class="fa-solid fa-mobile-screen-button"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p id="pwa-banner-title" class="text-xs font-bold text-slate-900 truncate">Install SIM-SARPRAS</p>
+      <p class="text-[11px] text-slate-500 leading-tight">Pasang aplikasi di layar utama tanpa logo browser.</p>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button type="button" onclick="triggerPwaInstall()" class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition">Install</button>
+      <button type="button" onclick="dismissPwaBanner()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600" aria-label="Tutup banner"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </div>
+
   <!-- ==================== LOGIN SCREEN (CUSTOM PASSWORD + ROLE) ==================== -->
   <div id="login-screen" class="fixed inset-0 z-[90] login-bg flex items-center justify-center p-4 overflow-y-auto no-print">
     <div class="w-full max-w-md bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-emerald-100/90 p-6 sm:p-8 my-auto">
@@ -197,26 +221,18 @@
           </button>
         </div>
       </div>
+
+      <!-- Tombol Install Aplikasi di Layar Login -->
+      <div id="pwa-login-install-wrap" class="mt-4 pt-4 border-t border-slate-100">
+        <button id="pwa-install-login-btn" type="button" onclick="triggerPwaInstall()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-brand-700 border border-emerald-200 font-semibold text-xs transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-mobile-screen-button"></i> <span id="pwa-install-login-label">Install Aplikasi ke HP / Desktop</span>
+        </button>
+      </div>
     </div>
   </div>
 
   <!-- ==================== APPLICATION SHELL (SETELAH LOGIN) ==================== -->
   <div id="app-shell" class="hidden min-h-screen w-full">
-    <!-- Banner Prompt Install PWA -->
-    <div id="pwa-install-banner" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[80] bg-white rounded-2xl shadow-xl border border-emerald-200 p-3.5 flex items-center gap-3 no-print">
-      <div id="pwa-banner-logo" class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 overflow-hidden">
-        <i class="fa-solid fa-mobile-screen-button"></i>
-      </div>
-      <div class="flex-1 min-w-0">
-        <p id="pwa-banner-title" class="text-xs font-bold text-slate-900 truncate">Install SIM-SARPRAS</p>
-        <p class="text-[11px] text-slate-500 leading-tight">Akses cepat seperti aplikasi asli tanpa browser.</p>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" onclick="triggerPwaInstall()" class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition">Install</button>
-        <button type="button" onclick="dismissPwaBanner()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600" aria-label="Tutup banner"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-    </div>
-
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" onclick="toggleSidebar(false)" style="display: none;" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden lg:hidden transition-opacity"></div>
 
@@ -254,8 +270,8 @@
               <button id="sidebar-settings-btn" onclick="navigateTo('pengaturan')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold shadow-sm transition">
                 Pengaturan <i class="fa-solid fa-arrow-right text-[10px]"></i>
               </button>
-              <button onclick="openPwaInstallModal()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-emerald-100 text-brand-700 border border-emerald-200 text-[10px] font-semibold transition" title="Cara Install PWA">
-                <i class="fa-solid fa-download"></i> App
+              <button id="pwa-install-sidebar-btn" onclick="triggerPwaInstall()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-emerald-100 text-brand-700 border border-emerald-200 text-[10px] font-semibold transition" title="Install Aplikasi">
+                <i class="fa-solid fa-download"></i> Install App
               </button>
             </div>
           </div>
@@ -283,8 +299,8 @@
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
-            <button id="pwa-install-header-btn" onclick="triggerPwaInstall()" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold shadow-sm transition" title="Install Aplikasi ke Perangkat">
-              <i class="fa-solid fa-download"></i> <span class="hidden md:inline">Install App</span>
+            <button id="pwa-install-header-btn" onclick="triggerPwaInstall()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold shadow-sm transition" title="Install Aplikasi ke Perangkat">
+              <i class="fa-solid fa-download"></i> <span id="pwa-install-header-label">Install App</span>
             </button>
 
             <button id="cloud-sync-btn" onclick="handleHeaderSyncClick()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-brand-700 text-[11px] font-semibold transition" title="Status Sinkronisasi Cloud">
@@ -387,6 +403,65 @@
         h.indexOf('script.google.com') === -1;
     }
 
+    function isRunningStandalone() {
+      try {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true ||
+          document.referrer.indexOf('android-app://') === 0;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isInAppBrowser() {
+      const ua = navigator.userAgent || '';
+      return /FBAN|FBAV|Instagram|Line\/|WhatsApp|WebView|; wv\)/i.test(ua);
+    }
+
+    function updatePwaButtonsUI() {
+      const standalone = isRunningStandalone();
+      const ready = Boolean(deferredInstallPrompt);
+      const hdrBtn = document.getElementById('pwa-install-header-btn');
+      const hdrLbl = document.getElementById('pwa-install-header-label');
+      const loginWrap = document.getElementById('pwa-login-install-wrap');
+      const loginBtn = document.getElementById('pwa-install-login-btn');
+      const loginLbl = document.getElementById('pwa-install-login-label');
+      const sideBtn = document.getElementById('pwa-install-sidebar-btn');
+      const banner = document.getElementById('pwa-install-banner');
+
+      if (standalone) {
+        if (hdrBtn) { hdrBtn.classList.add('hidden'); hdrBtn.classList.remove('inline-flex'); }
+        if (loginWrap) loginWrap.classList.add('hidden');
+        if (sideBtn) sideBtn.classList.add('hidden');
+        if (banner) { banner.classList.add('hidden'); banner.classList.remove('flex'); }
+        return;
+      }
+
+      if (hdrBtn) {
+        hdrBtn.classList.remove('hidden');
+        hdrBtn.classList.add('inline-flex');
+      }
+      if (hdrLbl) hdrLbl.textContent = ready ? 'Install Aplikasi' : 'Install App';
+      if (loginWrap) loginWrap.classList.remove('hidden');
+      if (loginBtn) {
+        loginBtn.className = ready
+          ? 'w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-2'
+          : 'w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-brand-700 border border-emerald-200 font-semibold text-xs transition flex items-center justify-center gap-2';
+      }
+      if (loginLbl) loginLbl.textContent = ready ? 'Install Aplikasi Sekarang (Siap)' : 'Install Aplikasi ke HP / Desktop';
+      if (sideBtn) sideBtn.classList.remove('hidden');
+
+      if (banner) {
+        if (ready && !sessionStorage.getItem('PWA_BANNER_DISMISSED')) {
+          banner.classList.remove('hidden');
+          banner.classList.add('flex');
+        } else {
+          banner.classList.add('hidden');
+          banner.classList.remove('flex');
+        }
+      }
+    }
+
     function updatePwaManifestBranding(appName = 'SIM-SARPRAS', customIcon = '') {
       try {
         const cleanName = String(appName || 'SIM-SARPRAS').trim() || 'SIM-SARPRAS';
@@ -431,6 +506,15 @@
       try {
         updatePwaManifestBranding('SIM-SARPRAS', '');
 
+        // Ambil prompt jika sudah sempat tertangkap lebih awal di <head>
+        if (window.__DEFERRED_PWA_PROMPT__) {
+          deferredInstallPrompt = window.__DEFERRED_PWA_PROMPT__;
+        }
+        window.__onPwaPromptReady__ = function (ev) {
+          deferredInstallPrompt = ev;
+          updatePwaButtonsUI();
+        };
+
         // Registrasi Service Worker file statis (/sw.js) saat berjalan di domain HTTPS (Vercel)
         // Wajib file asli pada origin yang sama (bukan Blob URL) agar WebAPK Android aktif tanpa logo Chrome.
         if ('serviceWorker' in navigator && isRealPwaOrigin()) {
@@ -443,25 +527,14 @@
             });
         }
 
-        window.addEventListener('beforeinstallprompt', function (e) {
-          e.preventDefault();
-          deferredInstallPrompt = e;
-          const hdrBtn = document.getElementById('pwa-install-header-btn');
-          const banner = document.getElementById('pwa-install-banner');
-          if (hdrBtn) hdrBtn.classList.remove('hidden');
-          if (banner && !sessionStorage.getItem('PWA_BANNER_DISMISSED')) {
-            banner.classList.remove('hidden');
-          }
-        });
-
         window.addEventListener('appinstalled', function () {
           deferredInstallPrompt = null;
-          const hdrBtn = document.getElementById('pwa-install-header-btn');
-          const banner = document.getElementById('pwa-install-banner');
-          if (hdrBtn) hdrBtn.classList.add('hidden');
-          if (banner) banner.classList.add('hidden');
+          window.__DEFERRED_PWA_PROMPT__ = null;
+          updatePwaButtonsUI();
           showToast('Aplikasi berhasil diinstal ke perangkat Anda!');
         });
+
+        updatePwaButtonsUI();
       } catch (err) {
         console.warn('PWA init warning:', err);
       }
@@ -712,8 +785,97 @@
 
     function dismissPwaBanner() {
       const banner = document.getElementById('pwa-install-banner');
-      if (banner) banner.classList.add('hidden');
+      if (banner) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+      }
       try { sessionStorage.setItem('PWA_BANNER_DISMISSED', '1'); } catch (e) {}
+    }
+
+    async function runPwaDiagnostics() {
+      const box = document.getElementById('pwa-diag-box');
+      if (!box) return;
+
+      const checks = [];
+      const addCheck = (ok, label, detail) => {
+        checks.push(`
+          <div class="flex items-start gap-2 text-[11px]">
+            <i class="fa-solid ${ok ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-rose-500'} mt-0.5 shrink-0"></i>
+            <div><strong class="text-slate-800">${escapeHtml(label)}:</strong> <span class="text-slate-600">${escapeHtml(detail)}</span></div>
+          </div>
+        `);
+      };
+
+      const realOrigin = isRealPwaOrigin();
+      addCheck(realOrigin, 'Domain HTTPS', realOrigin ? window.location.origin : 'Sedang di Mode Preview / iframe (install asli aktif setelah deploy ke Vercel)');
+
+      const inApp = isInAppBrowser();
+      addCheck(!inApp, 'Browser', inApp ? 'Terdeteksi browser dalam aplikasi (WhatsApp/Sosmed). Buka tautan langsung di Google Chrome!' : 'Browser standar terdeteksi');
+
+      if (realOrigin) {
+        try {
+          const rMan = await fetch('/manifest.webmanifest', { cache: 'no-store' });
+          addCheck(rMan.ok, 'File /manifest.webmanifest', rMan.ok ? 'Tersedia (HTTP 200)' : 'Belum ditemukan (404) — upload ke root repo GitHub');
+        } catch (e) {
+          addCheck(false, 'File /manifest.webmanifest', 'Gagal diakses');
+        }
+        try {
+          const rIcon = await fetch('/icon-192.png', { cache: 'no-store' });
+          addCheck(rIcon.ok, 'Ikon /icon-192.png', rIcon.ok ? 'Tersedia (PNG valid)' : 'Belum ditemukan (404) — upload ikon PNG ke root repo GitHub');
+        } catch (e) {
+          addCheck(false, 'Ikon /icon-192.png', 'Gagal diakses');
+        }
+        try {
+          const reg = ('serviceWorker' in navigator) ? await navigator.serviceWorker.getRegistration('/') : null;
+          addCheck(Boolean(reg), 'Service Worker /sw.js', reg ? 'Terdaftar aktif' : 'Belum terdaftar — pastikan file sw.js ada di root repo GitHub');
+        } catch (e) {
+          addCheck(false, 'Service Worker /sw.js', 'Tidak didukung browser ini');
+        }
+      }
+
+      addCheck(Boolean(deferredInstallPrompt), 'Prompt Install Otomatis', deferredInstallPrompt ? 'Siap! Klik tombol Install Sekarang di bawah.' : 'Belum dipicu browser (bisa karena file di atas belum lengkap, sudah terinstal, atau memakai iOS Safari)');
+
+      box.innerHTML = checks.join('');
+    }
+
+    function openPwaInstallModal() {
+      const canDownload = can('settings') || IS_PREVIEW;
+      openModal(
+        'Install Aplikasi (PWA / WebAPK)',
+        `
+          <div class="space-y-3 text-xs text-slate-600">
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-slate-800"><i class="fa-solid fa-stethoscope text-brand-600 mr-1"></i> Cek Status Syarat Install di Perangkat Ini</h4>
+                <button type="button" onclick="runPwaDiagnostics()" class="text-[11px] font-semibold text-brand-600 hover:underline">Cek Ulang</button>
+              </div>
+              <div id="pwa-diag-box" class="space-y-1.5">
+                <p class="text-[11px] text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memeriksa manifest, ikon PNG & service worker...</p>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <h4 class="font-bold text-brand-800 mb-1"><i class="fa-brands fa-android mr-1"></i> Android (Chrome — Tanpa Logo Chrome)</h4>
+              <ol class="list-decimal pl-4 space-y-1">
+                <li>Pastikan 5 file PWA (<code>manifest.webmanifest</code>, <code>sw.js</code>, <code>icon-192.png</code>, <code>icon-512.png</code>, <code>icon-maskable-512.png</code>) sudah berada di root repository GitHub + Vercel sejajar dengan <code>index.html</code>.</li>
+                <li>Hapus pintasan lama di layar HP (yang masih ada logo Chrome).</li>
+                <li>Buka URL Vercel langsung di <strong>Google Chrome</strong>, ketuk menu <strong>titik tiga (⋮)</strong> → pilih <strong>Tambahkan ke layar utama → Instal</strong> (bukan <em>Buat pintasan</em>).</li>
+              </ol>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <h4 class="font-bold text-slate-800 mb-1"><i class="fa-brands fa-apple mr-1"></i> iPhone / iPad (Safari)</h4>
+              <p>Ketuk tombol <strong>Bagikan (Share)</strong> di bagian bawah layar Safari, lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</p>
+            </div>
+          </div>
+        `,
+        `
+          ${canDownload ? `<button onclick="downloadAllPwaAssets()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"><i class="fa-solid fa-file-zipper mr-1"></i> Unduh 5 File PWA</button>` : ''}
+          ${deferredInstallPrompt ? `<button onclick="closeModal(); triggerPwaInstall()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"><i class="fa-solid fa-download mr-1"></i> Install Sekarang</button>` : ''}
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Tutup</button>
+        `,
+        'max-w-lg'
+      );
+      runPwaDiagnostics();
     }
 
     function openPwaInstallModal() {
@@ -5557,7 +5719,7 @@
 
     Object.assign(window, {
       toggleLoginPassword, fillDemoLogin, handleLoginSubmit, confirmLogout, doLogout,
-      triggerPwaInstall, dismissPwaBanner, openPwaInstallModal, downloadPwaAsset, downloadAllPwaAssets,
+      triggerPwaInstall, dismissPwaBanner, openPwaInstallModal, runPwaDiagnostics, downloadPwaAsset, downloadAllPwaAssets,
       toggleSidebar, clearLocalCache, handleGlobalSearch,
       handleHeaderSyncClick, navigateTo, closeModal, printHTMLDocument,
       handleAssistantSearch, openInventarisForm, updateInventarisTable,
